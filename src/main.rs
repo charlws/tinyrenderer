@@ -1,6 +1,6 @@
 mod framebuffer;
 mod obj;
-use crate::framebuffer::{FrameBuffer, RED};
+use crate::framebuffer::{FrameBuffer, random_color};
 use crate::obj::Obj;
 
 const WIDTH: u32 = 2000;
@@ -22,9 +22,10 @@ fn main() {
         let [v1, v2, v3] = obj
             .face_vertices(face)
             .map(|v| framebuffer.vertex_from_obj(v));
-        framebuffer.draw_line(v1, v2, RED);
-        framebuffer.draw_line(v1, v3, RED);
-        framebuffer.draw_line(v2, v3, RED);
+        // framebuffer.draw_line(v1, v2, RED);
+        // framebuffer.draw_line(v1, v3, RED);
+        // framebuffer.draw_line(v2, v3, RED);
+        framebuffer.draw_triangle(v1, v2, v3, random_color());
     }
 
     framebuffer.save("framebuffer.png");

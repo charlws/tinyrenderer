@@ -1,16 +1,25 @@
+#![allow(dead_code)]
+
 use image::{Rgba, RgbaImage};
+use rand::RngExt;
 use std::path::Path;
 
 pub type Color = Rgba<u8>;
-#[expect(unused, reason = "not there yet")]
 pub const WHITE: Color = Rgba([255, 255, 255, 255]);
 pub const RED: Color = Rgba([255, 0, 0, 255]);
-#[expect(unused, reason = "not there yet")]
 pub const GREEN: Color = Rgba([0, 255, 0, 255]);
-#[expect(unused, reason = "not there yet")]
 pub const BLUE: Color = Rgba([64, 128, 255, 255]);
-#[expect(unused, reason = "not there yet")]
 pub const YELLOW: Color = Rgba([255, 200, 0, 255]);
+
+pub fn random_color() -> Color {
+    let mut rng = rand::rng();
+    Rgba([
+        rng.random_range(0..=255),
+        rng.random_range(0..=255),
+        rng.random_range(0..=255),
+        255,
+    ])
+}
 
 #[derive(Copy, Clone)]
 pub struct Vertex {
@@ -18,11 +27,18 @@ pub struct Vertex {
     y: u32,
 }
 
-impl Vertex {
-    /// Create a vertex.
-    #[expect(unused, reason = "debug function")]
-    pub fn new(x: u32, y: u32) -> Self {
-        Self { x, y }
+#[derive(Copy, Clone)]
+pub struct IVertex {
+    x: i32,
+    y: i32,
+}
+
+impl From<Vertex> for IVertex {
+    fn from(a: Vertex) -> IVertex {
+        IVertex {
+            x: a.x as i32,
+            y: a.y as i32,
+        }
     }
 }
 
@@ -65,9 +81,11 @@ impl FrameBuffer {
         }
     }
 
-    /// Set `color` of pixel `a` in the framebuffer.
-    pub fn set_pixel(&mut self, a: Vertex, color: Color) {
-        self.img.put_pixel(a.x, a.y, color)
+    /// Set `color` of pixel `a` in the framebuffer. Skips out-of-bound pixels.
+    pub fn put_pixel(&mut self, a: Vertex, color: Color) {
+        if a.x < self.w && a.y < self.h {
+            self.img.put_pixel(a.x, a.y, color);
+        }
     }
 
     /// Draw line `a-b` with `color` in the framebuffer.
@@ -87,13 +105,49 @@ impl FrameBuffer {
             let t = (tx - a.x) as f32 / (b.x - a.x) as f32;
             let ty = (a.y as f32 + ((b.y as i32 - a.y as i32) as f32 * t)).round() as u32;
             match transpose {
-                false if tx < self.w && ty < self.h => {
-                    self.set_pixel(Vertex { x: tx, y: ty }, color)
+                false => self.put_pixel(Vertex { x: tx, y: ty }, color),
+                true => self.put_pixel(Vertex { x: ty, y: tx }, color),
+            }
+        }
+    }
+
+    /// Draw triangle `a-b-c` filled with `color` in the framebuffer.
+    pub fn draw_triangle(&mut self, a: Vertex, b: Vertex, c: Vertex, color: Color) {
+        // bounding box, tl = top-left, br = bottom-right
+        let bboxtl = Vertex {
+            x: a.x.min(b.x).min(c.x),
+            y: a.y.min(b.y).min(c.y),
+        };
+        let bboxbr = Vertex {
+            x: a.x.max(b.x).max(c.x),
+            y: a.y.max(b.y).max(c.y),
+        };
+
+        // signed trapezoid formula (without halving) in A-B-C order
+        let double_triangle_area = |a: IVertex, b: IVertex, c: IVertex| -> i32 {
+            (b.y - a.y) * (b.x + a.x) + (c.y - b.y) * (c.x + b.x) + (a.y - c.y) * (a.x + c.x)
+        };
+        let total_area_doubled = double_triangle_area(a.into(), b.into(), c.into());
+        if total_area_doubled <= 0 {
+            // skip triangle with zero height/base, or back-facing
+            return;
+        }
+
+        for x in bboxtl.x..=bboxbr.x {
+            for y in bboxtl.y..=bboxbr.y {
+                // barycentric coordinate for p = alpha * a + beta * b + gamma * c
+                // alpha = PBC / ABC, beta = PCA / ABC, gamma = PAB / ABC (i.e. A-B-C cyclic order)
+                // note: we only care about sign here for efficient computation
+                let p = Vertex { x, y };
+                let sign_area = total_area_doubled.signum();
+                let sign_alpha = double_triangle_area(p.into(), b.into(), c.into()) * sign_area;
+                let sign_beta = double_triangle_area(p.into(), c.into(), a.into()) * sign_area;
+                let sign_gamma = double_triangle_area(p.into(), a.into(), b.into()) * sign_area;
+                if sign_alpha < 0 || sign_beta < 0 || sign_gamma < 0 {
+                    // any ratio < 0 means p is on the other side of the base, so it is outside triangle
+                    continue;
                 }
-                true if ty < self.w && tx < self.h => {
-                    self.set_pixel(Vertex { x: ty, y: tx }, color)
-                }
-                _ => {} // skip if out of bound
+                self.put_pixel(p, color);
             }
         }
     }
