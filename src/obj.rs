@@ -13,7 +13,6 @@ pub struct Obj {
 pub struct Vertex {
     pub x: f32,
     pub y: f32,
-    #[expect(unused, reason = "not there yet")]
     pub z: f32,
 }
 

@@ -23,8 +23,12 @@ pub fn random_color() -> Color {
 
 #[derive(Copy, Clone)]
 pub struct Vertex {
+    /// `x` from left->right
     x: u32,
+    /// `y` from bottom->top
     y: u32,
+    /// Depth (negative -> back, positive -> front)
+    z: f32,
 }
 
 #[derive(Copy, Clone)]
@@ -46,6 +50,8 @@ impl From<Vertex> for IVertex {
 pub struct FrameBuffer {
     /// Underlying `image`
     img: RgbaImage,
+    /// Depth buffer: `zbuf[x][y] = z`
+    zbuf: Vec<Vec<f32>>,
     /// Width
     w: u32,
     /// Height
@@ -57,6 +63,7 @@ impl FrameBuffer {
     pub fn new(w: u32, h: u32) -> Self {
         Self {
             img: RgbaImage::new(w, h),
+            zbuf: vec![vec![f32::MIN; w as usize]; h as usize],
             w,
             h,
         }
@@ -78,13 +85,15 @@ impl FrameBuffer {
         Vertex {
             x: cvt(v.x, self.w),
             y: cvt(v.y, self.h),
+            z: v.z,
         }
     }
 
-    /// Set `color` of pixel `a` in the framebuffer. Skips out-of-bound pixels.
+    /// Set `color` of pixel `a` if depth of `a` >= depth of existing pixel. Skips out-of-bound pixels.
     pub fn put_pixel(&mut self, a: Vertex, color: Color) {
-        if a.x < self.w && a.y < self.h {
+        if a.x < self.w && a.y < self.h && self.zbuf[a.x as usize][a.y as usize] <= a.z {
             self.img.put_pixel(a.x, a.y, color);
+            self.zbuf[a.x as usize][a.y as usize] = a.z;
         }
     }
 
@@ -104,9 +113,24 @@ impl FrameBuffer {
         for tx in a.x..=b.x {
             let t = (tx - a.x) as f32 / (b.x - a.x) as f32;
             let ty = (a.y as f32 + ((b.y as i32 - a.y as i32) as f32 * t)).round() as u32;
+            let tz = a.z + ((b.z - a.z) * t);
             match transpose {
-                false => self.put_pixel(Vertex { x: tx, y: ty }, color),
-                true => self.put_pixel(Vertex { x: ty, y: tx }, color),
+                false => self.put_pixel(
+                    Vertex {
+                        x: tx,
+                        y: ty,
+                        z: tz,
+                    },
+                    color,
+                ),
+                true => self.put_pixel(
+                    Vertex {
+                        x: ty,
+                        y: tx,
+                        z: tz,
+                    },
+                    color,
+                ),
             }
         }
     }
@@ -117,19 +141,22 @@ impl FrameBuffer {
         let bboxtl = Vertex {
             x: a.x.min(b.x).min(c.x),
             y: a.y.min(b.y).min(c.y),
+            z: 0.0,
         };
         let bboxbr = Vertex {
             x: a.x.max(b.x).max(c.x),
             y: a.y.max(b.y).max(c.y),
+            z: 0.0,
         };
 
         // signed trapezoid formula (without halving) in A-B-C order
-        let double_triangle_area = |a: IVertex, b: IVertex, c: IVertex| -> i32 {
-            (b.y - a.y) * (b.x + a.x) + (c.y - b.y) * (c.x + b.x) + (a.y - c.y) * (a.x + c.x)
+        let double_triangle_area = |a: IVertex, b: IVertex, c: IVertex| -> f32 {
+            ((b.y - a.y) * (b.x + a.x) + (c.y - b.y) * (c.x + b.x) + (a.y - c.y) * (a.x + c.x))
+                as f32
         };
         let total_area_doubled = double_triangle_area(a.into(), b.into(), c.into());
-        if total_area_doubled <= 0 {
-            // skip triangle with zero height/base, or back-facing
+        if total_area_doubled == 0.0 {
+            // skip triangle with zero height/base
             return;
         }
 
@@ -137,16 +164,15 @@ impl FrameBuffer {
             for y in bboxtl.y..=bboxbr.y {
                 // barycentric coordinate for p = alpha * a + beta * b + gamma * c
                 // alpha = PBC / ABC, beta = PCA / ABC, gamma = PAB / ABC (i.e. A-B-C cyclic order)
-                // note: we only care about sign here for efficient computation
-                let p = Vertex { x, y };
-                let sign_area = total_area_doubled.signum();
-                let sign_alpha = double_triangle_area(p.into(), b.into(), c.into()) * sign_area;
-                let sign_beta = double_triangle_area(p.into(), c.into(), a.into()) * sign_area;
-                let sign_gamma = double_triangle_area(p.into(), a.into(), b.into()) * sign_area;
-                if sign_alpha < 0 || sign_beta < 0 || sign_gamma < 0 {
+                let mut p = Vertex { x, y, z: 0.0 };
+                let alpha = double_triangle_area(p.into(), b.into(), c.into()) / total_area_doubled;
+                let beta = double_triangle_area(p.into(), c.into(), a.into()) / total_area_doubled;
+                let gamma = double_triangle_area(p.into(), a.into(), b.into()) / total_area_doubled;
+                if alpha < 0.0 || beta < 0.0 || gamma < 0.0 {
                     // any ratio < 0 means p is on the other side of the base, so it is outside triangle
                     continue;
                 }
+                p.z = a.z * alpha + b.z * beta + c.z * gamma; // depth of pixel
                 self.put_pixel(p, color);
             }
         }
