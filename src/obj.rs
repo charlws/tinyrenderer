@@ -1,22 +1,28 @@
+#![allow(dead_code)]
+
 use anyhow::{Result, anyhow};
+use glam::{Mat3, Vec3};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 
-/// Data of object file.
 pub struct Obj {
     pub vertices: Vec<Vertex>,
     pub faces: Vec<Face>,
 }
 
-/// Vertex with [-1, 1] domain.
-pub struct Vertex {
-    pub x: f32,
-    pub y: f32,
-    pub z: f32,
+pub type Vertex = Vec3;
+
+/// Return `v` rotated counterclockwise for `deg` degrees (viewing from +y).
+pub fn rotate(v: &Vertex, deg: f32) -> Vertex {
+    Mat3::from_rotation_y(deg.to_radians()) * v
 }
 
-/// Triangle face with index to vertex.
+/// Return `v` projected onto camera at `(0,0,c)`.
+pub fn project(v: &Vertex, c: f32) -> Vertex {
+    v / (1.0 - v.z / c)
+}
+
 pub struct Face {
     pub v1: usize,
     pub v2: usize,
@@ -24,7 +30,7 @@ pub struct Face {
 }
 
 impl Obj {
-    /// Loads `.obj` file.
+    /// Load `.obj` file.
     pub fn load<P>(path: P) -> Result<Self>
     where
         P: AsRef<Path>,
@@ -65,7 +71,7 @@ impl Obj {
         })
     }
 
-    /// Returns reference to vertices given face.
+    /// Return reference to vertices given face.
     pub fn face_vertices(&self, f: &Face) -> [&Vertex; 3] {
         [
             &self.vertices[f.v1 - 1],

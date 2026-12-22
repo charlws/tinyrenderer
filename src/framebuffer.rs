@@ -21,6 +21,11 @@ pub fn random_color() -> Color {
     ])
 }
 
+pub fn grey_scale(x: f32) -> Color {
+    let v = (x * 255.0).round() as u8;
+    Rgba([v, v, v, 255])
+}
+
 #[derive(Copy, Clone)]
 pub struct Vertex {
     /// `x` from left->right
@@ -136,6 +141,7 @@ impl FrameBuffer {
     }
 
     /// Draw triangle `a-b-c` filled with `color` in the framebuffer.
+    #[cfg_attr(feature = "zbuffer", expect(unused_variables))]
     pub fn draw_triangle(&mut self, a: Vertex, b: Vertex, c: Vertex, color: Color) {
         // bounding box, tl = top-left, br = bottom-right
         let bboxtl = Vertex {
@@ -173,6 +179,11 @@ impl FrameBuffer {
                     continue;
                 }
                 p.z = a.z * alpha + b.z * beta + c.z * gamma; // depth of pixel
+
+                #[cfg(feature = "zbuffer")]
+                // assume min z is -1 for zbuffer output; f32 to u8 cast is saturated (not truncated)
+                let color = grey_scale((1.0 + p.z) / 2.0);
+
                 self.put_pixel(p, color);
             }
         }
