@@ -1,7 +1,7 @@
 #![allow(dead_code)]
 
 use anyhow::{Result, anyhow};
-use glam::{Mat3, Vec3};
+use glam::{Mat4, Vec3};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
@@ -13,14 +13,45 @@ pub struct Obj {
 
 pub type Vertex = Vec3;
 
-/// Return `v` rotated counterclockwise for `deg` degrees (viewing from +y).
-pub fn rotate(v: &Vertex, deg: f32) -> Vertex {
-    Mat3::from_rotation_y(deg.to_radians()) * v
+/// Return modelview matrix looking from `eye` towards `center` with `up` pointing upwards.
+#[rustfmt::skip]
+pub fn lookat(eye: Vec3, center: Vec3, up: Vec3) -> Mat4 {
+    let n = (eye-center).normalize();
+    let l = up.cross(n).normalize();
+    let m = n.cross(l).normalize();
+    Mat4::from_cols_array(&[
+        l.x, l.y, l.z, 0.0,
+        m.x, m.y, m.z, 0.0,
+        n.x, n.y, n.z, 0.0,
+        0.0, 0.0, 0.0, 1.0
+    ]).transpose() * Mat4::from_cols_array(&[
+        1.0, 0.0, 0.0, -center.x,
+        0.0, 1.0, 0.0, -center.y,
+        0.0, 0.0, 1.0, -center.z,
+        0.0, 0.0, 0.0, 1.0
+    ]).transpose()
 }
 
-/// Return `v` projected onto camera at `(0,0,c)`.
-pub fn project(v: &Vertex, c: f32) -> Vertex {
-    v / (1.0 - v.z / c)
+/// Return perspective matrix for camera with focal length `f`.
+#[rustfmt::skip]
+pub fn perspective(f: f32) -> Mat4 {
+    Mat4::from_cols_array(&[
+       1.0, 0.0, 0.0, 0.0,
+       0.0, 1.0, 0.0, 0.0,
+       0.0, 0.0, 1.0, 0.0,
+       0.0, 0.0, -1.0/f, 1.0
+    ]).transpose()
+}
+
+/// Return viewport project matrix mapping `[-1,1]^2` obj to `w`-`h` framebuffer with `x`-`y` bottom-left.
+#[rustfmt::skip]
+pub fn viewport(x: u32, y: u32, w: u32, h: u32) -> Mat4 {
+    Mat4::from_cols_array(&[
+        (w>>1) as f32, 0.0, 0.0, (x+(w>>1)) as f32,
+        0.0, (h>>1) as f32, 0.0, (y+(h>>1)) as f32,
+        0.0, 0.0, 1.0, 0.0,
+        0.0, 0.0, 0.0, 1.0,
+    ]).transpose()
 }
 
 pub struct Face {

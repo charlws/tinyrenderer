@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use glam::Vec3;
 use image::{Rgba, RgbaImage};
 use rand::RngExt;
 use std::path::Path;
@@ -34,6 +35,16 @@ pub struct Vertex {
     y: u32,
     /// Depth (negative -> back, positive -> front)
     z: f32,
+}
+
+impl From<Vec3> for Vertex {
+    fn from(v: Vec3) -> Vertex {
+        Vertex {
+            x: v.x as u32,
+            y: v.y as u32,
+            z: v.z,
+        }
+    }
 }
 
 #[derive(Copy, Clone)]
@@ -82,16 +93,6 @@ impl FrameBuffer {
         // note: we use (x,y) from bottom-left, but `image` uses (x,y) from top-left
         let flipped = image::imageops::flip_vertical(&self.img);
         flipped.save(path).unwrap();
-    }
-
-    /// Convert `.obj` vertex `v` to framebuffer vertex.
-    pub fn vertex_from_obj(&self, v: &crate::obj::Vertex) -> Vertex {
-        let cvt = |f: f32, s: u32| -> u32 { ((f + 1.0) * (s >> 1) as f32).round() as u32 };
-        Vertex {
-            x: cvt(v.x, self.w),
-            y: cvt(v.y, self.h),
-            z: v.z,
-        }
     }
 
     /// Set `color` of pixel `a` if depth of `a` >= depth of existing pixel. Skips out-of-bound pixels.
