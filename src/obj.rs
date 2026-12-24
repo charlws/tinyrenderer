@@ -43,7 +43,7 @@ pub fn perspective(f: f32) -> Mat4 {
     ]).transpose()
 }
 
-/// Return viewport project matrix mapping `[-1,1]^2` obj to `w`-`h` framebuffer with `x`-`y` bottom-left.
+/// Return viewport project matrix mapping obj coord to framebuffer coord.
 #[rustfmt::skip]
 pub fn viewport(x: u32, y: u32, w: u32, h: u32) -> Mat4 {
     Mat4::from_cols_array(&[
