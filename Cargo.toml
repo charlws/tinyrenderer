@@ -8,6 +8,3 @@ anyhow = "1.0.105"
 glam = "0.34.4"
 image = "0.25.10"
 rand = "0.10.5"
-
-[features]
-zbuffer = [] # output `zbuffer.png` for depth instead of `framebuffer.png`

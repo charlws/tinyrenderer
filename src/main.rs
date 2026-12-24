@@ -4,12 +4,6 @@ mod obj;
 use crate::framebuffer::{FrameBuffer, random_color};
 use crate::obj::{Obj, Vertex, lookat, perspective, viewport};
 
-const FILENAME: &str = if cfg!(feature = "zbuffer") {
-    "zbuffer.png"
-} else {
-    "framebuffer.png"
-};
-
 fn main() {
     let width: u32 = 2000;
     let height: u32 = 2000;
@@ -19,15 +13,15 @@ fn main() {
 
     let mut framebuffer = FrameBuffer::new(width, height);
 
-    let obj = Obj::load(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/obj/diablo3_pose/diablo3_pose.obj"
-    ))
-    .map_err(|e| {
+    let args: Vec<String> = std::env::args().collect();
+    let obj = Obj::load(args.get(1).unwrap_or_else(|| {
+        eprintln!("Usage: tinyrenderer <obj-file>");
+        std::process::exit(1);
+    }))
+    .unwrap_or_else(|e| {
         eprintln!("Unable to parse obj file: {e}");
         std::process::exit(1);
-    })
-    .unwrap();
+    });
     for face in obj.faces.iter() {
         let [v1, v2, v3] = obj
             .face_vertices(face)
@@ -40,8 +34,9 @@ fn main() {
             })
             .map(|v| v.truncate() / v.w) // dehomogenize
             .map(|v| v.into());
-        framebuffer.draw_triangle(v1, v2, v3, random_color());
+        framebuffer.rasterize_face(v1, v2, v3, random_color());
     }
 
-    framebuffer.save(FILENAME);
+    framebuffer.save("framebuffer.png");
+    framebuffer.save_zbuffer("zbuffer.png");
 }

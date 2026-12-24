@@ -95,6 +95,23 @@ impl FrameBuffer {
         flipped.save(path).unwrap();
     }
 
+    /// Save zbuffer to `path`.
+    pub fn save_zbuffer<P>(&self, path: P)
+    where
+        P: AsRef<Path>,
+    {
+        let mut flipped = RgbaImage::new(self.w, self.h);
+        for x in 0..self.w {
+            for y in 0..self.h {
+                let depth = self.zbuf[x as usize][y as usize];
+                if depth > f32::MIN {
+                    flipped.put_pixel(x, self.h - 1 - y, grey_scale((1.0 + depth) / 2.0));
+                }
+            }
+        }
+        flipped.save(path).unwrap();
+    }
+
     /// Set `color` of pixel `a` if depth of `a` >= depth of existing pixel. Skips out-of-bound pixels.
     pub fn put_pixel(&mut self, a: Vertex, color: Color) {
         if a.x < self.w && a.y < self.h && self.zbuf[a.x as usize][a.y as usize] <= a.z {
@@ -104,7 +121,7 @@ impl FrameBuffer {
     }
 
     /// Draw line `a-b` with `color` in the framebuffer.
-    pub fn draw_line(&mut self, mut a: Vertex, mut b: Vertex, color: Color) {
+    pub fn rasterize_line(&mut self, mut a: Vertex, mut b: Vertex, color: Color) {
         // transpose to ensure for-loop is on long axis
         let transpose = b.y.abs_diff(a.y) > b.x.abs_diff(a.x);
         if transpose {
@@ -142,8 +159,7 @@ impl FrameBuffer {
     }
 
     /// Draw triangle `a-b-c` filled with `color` in the framebuffer.
-    #[cfg_attr(feature = "zbuffer", expect(unused_variables))]
-    pub fn draw_triangle(&mut self, a: Vertex, b: Vertex, c: Vertex, color: Color) {
+    pub fn rasterize_face(&mut self, a: Vertex, b: Vertex, c: Vertex, color: Color) {
         // bounding box, tl = top-left, br = bottom-right
         let bboxtl = Vertex {
             x: a.x.min(b.x).min(c.x),
@@ -180,11 +196,6 @@ impl FrameBuffer {
                     continue;
                 }
                 p.z = a.z * alpha + b.z * beta + c.z * gamma; // depth of pixel
-
-                #[cfg(feature = "zbuffer")]
-                // assume min z is -1 for zbuffer output; f32 to u8 cast is saturated (not truncated)
-                let color = grey_scale((1.0 + p.z) / 2.0);
-
                 self.put_pixel(p, color);
             }
         }
