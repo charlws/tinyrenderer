@@ -17,9 +17,9 @@ fn main() {
     let center = Vec3::new(0.0, 0.0, 0.0);
     let up = Vec3::new(0.0, 1.0, 0.0);
     // shading config (obj coord)
-    let ambient = 0.1; // [0,1] intensity of ambient light
-    let sun = Vec3::new(-1.0, 2.0, 2.0).normalize(); // sun vector (towards sun)
-    let exp_specular = 16.0; // exponent for specular term
+    let ambient = 0.3; // [0,1] intensity of ambient light
+    let sun = Vec3::new(1.0, 1.0, 1.0).normalize(); // sun vector (towards sun)
+    let exp_specular = 35.0; // exponent for specular term
 
     let shader = shader::Smooth(shader::Config {
         eye,

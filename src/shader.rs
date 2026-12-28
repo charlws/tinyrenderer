@@ -37,37 +37,39 @@ impl Builder for Basic {
     fn build(&self, [v1, v2, v3]: [&Vec3; 3], _: [&Vec3; 3]) -> impl Shader {
         let config = &self.0;
 
-        move |_| -> Color {
+        move |[alpha, beta, gamma]: [f32; 3]| -> Color {
+            let p = alpha * v1 + beta * v2 + gamma * v3;
             let n = (v2 - v1).cross(v3 - v1).normalize(); // normal vector
             let diffuse = n.dot(config.sun).max(0.0);
             let r = (2.0 * n * (n.dot(config.sun)) - config.sun).normalize(); // reflection vector
-            let v = (config.eye - config.center).normalize(); // viewing vector (towards camera)
+            let v = (config.eye - p).normalize(); // viewing vector (towards camera)
             let specular = if diffuse > 0.0 {
                 v.dot(r).max(0.0).powf(config.exp_specular)
             } else {
                 0.0 // facing against sun, then no specular light
             };
-            let light = config.ambient + diffuse + specular;
+            let light = (config.ambient + 0.4 * diffuse + 0.9 * specular).min(1.0);
             grey_scale(light)
         }
     }
 }
 
 impl Builder for Smooth {
-    fn build(&self, _: [&Vec3; 3], [n1, n2, n3]: [&Vec3; 3]) -> impl Shader {
+    fn build(&self, [v1, v2, v3]: [&Vec3; 3], [n1, n2, n3]: [&Vec3; 3]) -> impl Shader {
         let config = &self.0;
 
         move |[alpha, beta, gamma]: [f32; 3]| -> Color {
-            let n = alpha * n1 + beta * n2 + gamma * n3;
+            let p = alpha * v1 + beta * v2 + gamma * v3;
+            let n = (alpha * n1 + beta * n2 + gamma * n3).normalize();
             let diffuse = n.dot(config.sun).max(0.0);
             let r = (2.0 * n * (n.dot(config.sun)) - config.sun).normalize(); // reflection vector
-            let v = (config.eye - config.center).normalize(); // viewing vector (towards camera)
+            let v = (config.eye - p).normalize(); // viewing vector (towards camera)
             let specular = if diffuse > 0.0 {
                 v.dot(r).max(0.0).powf(config.exp_specular)
             } else {
                 0.0 // facing against sun, then no specular light
             };
-            let light = config.ambient + diffuse + specular;
+            let light = (config.ambient + 0.4 * diffuse + 0.9 * specular).min(1.0);
             grey_scale(light)
         }
     }
